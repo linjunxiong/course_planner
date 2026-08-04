@@ -8,7 +8,7 @@ import ResponsiveRouter from './ResponsiveRouter.jsx'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <BrowserRouter>
+    <BrowserRouter basename="/hku-auto-planner">
       <ResponsiveRouter>
         <Routes>
           <Route path="/" element={<App />} />
