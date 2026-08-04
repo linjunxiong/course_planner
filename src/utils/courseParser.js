@@ -10,10 +10,21 @@ export const isSummerSemester = (term) => {
 };
 
 /**
- * Check if the career is undergraduate
+ * Check if the career is supported by the planner.
+ *
+ * HKU's class timetable includes both undergraduate and postgraduate
+ * careers.  In particular, research postgraduate courses use `RPG` and
+ * taught postgraduate courses use `TPG`; excluding them makes otherwise
+ * valid courses (for example COMP9501) disappear after upload.
  */
 export const isUndergraduate = (career) => {
-  return career === 'UG' || career === 'UGME' || career === 'UGDE';
+  const normalizedCareer = String(career || '').trim().toUpperCase();
+  return ['UG', 'UGME', 'UGDE'].includes(normalizedCareer);
+};
+
+export const isSupportedCareer = (career) => {
+  const normalizedCareer = String(career || '').trim().toUpperCase();
+  return isUndergraduate(normalizedCareer) || ['TPG', 'RPG'].includes(normalizedCareer);
 };
 
 /**
@@ -146,8 +157,8 @@ export const filterCourses = (data) => {
     const courseCode = row['COURSE CODE'] || row[' COURSE CODE'];
     const term = row['TERM'];
     
-    // Only undergraduate courses
-    if (!isUndergraduate(career)) return false;
+    // Keep supported undergraduate and postgraduate courses.
+    if (!isSupportedCareer(career)) return false;
     
     // No summer semester
     if (isSummerSemester(term)) return false;
