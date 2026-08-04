@@ -12,6 +12,15 @@ export const excelSerialToDate = (serial) => {
   return new Date(Date.UTC(1899, 11, 30) + serial * MS_PER_DAY);
 };
 
+/** Convert an Excel fraction of a day to an HH:MM time string. */
+export const excelSerialToTime = (serial) => {
+  if (typeof serial !== 'number' || !Number.isFinite(serial)) return null;
+  const totalMinutes = Math.round((serial - Math.floor(serial)) * 24 * 60);
+  const hours = Math.floor(totalMinutes / 60) % 24;
+  const minutes = totalMinutes % 60;
+  return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}`;
+};
+
 
 /**
  * Convert worksheet to JSON format
@@ -43,10 +52,16 @@ const worksheetToJSON = (worksheet) => {
         }
         
         const isDateColumn = /DATE/i.test(header);
+        const isTimeColumn = /TIME/i.test(header);
 
         // For date columns, Excel may provide a serial number instead of a Date object.
         if (isDateColumn && typeof value === 'number') {
           value = excelSerialToDate(value);
+        }
+
+        // Time cells in HKU's export are fractions of a day (e.g. 0.625 = 15:00).
+        if (isTimeColumn && typeof value === 'number') {
+          value = excelSerialToTime(value);
         }
 
         // For time columns, check if it's a Date object and extract time in HH:MM format
@@ -126,4 +141,3 @@ export const loadDefaultExcel = async (path) => {
     throw error;
   }
 };
-
