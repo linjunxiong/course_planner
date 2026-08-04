@@ -1,5 +1,16 @@
 import ExcelJS from 'exceljs';
 
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
+/**
+ * Convert an Excel serial date (1900 date system) to a JavaScript Date.
+ * HKU's exported timetable stores START DATE/END DATE as serial numbers
+ * even when the cells are displayed as dates in Excel.
+ */
+export const excelSerialToDate = (serial) => {
+  if (typeof serial !== 'number' || !Number.isFinite(serial)) return null;
+  return new Date(Date.UTC(1899, 11, 30) + serial * MS_PER_DAY);
+};
 
 
 /**
@@ -31,6 +42,13 @@ const worksheetToJSON = (worksheet) => {
           value = value.result;
         }
         
+        const isDateColumn = /DATE/i.test(header);
+
+        // For date columns, Excel may provide a serial number instead of a Date object.
+        if (isDateColumn && typeof value === 'number') {
+          value = excelSerialToDate(value);
+        }
+
         // For time columns, check if it's a Date object and extract time in HH:MM format
         // This avoids timezone issues with Excel's date serial numbers
         if (value instanceof Date && (header.includes('TIME') || header.includes('TIME'))) {
@@ -108,5 +126,4 @@ export const loadDefaultExcel = async (path) => {
     throw error;
   }
 };
-
 
