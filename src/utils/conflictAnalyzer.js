@@ -1,6 +1,5 @@
-import { hasTimeConflict, minutesToTime, timeToMinutes } from './courseParser.js';
+import { getSessionOverlap, minutesToTime, timeToMinutes } from './courseParser.js';
 
-const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const DAY_LABELS = {
   mon: 'Mon',
   tue: 'Tue',
@@ -55,22 +54,8 @@ const getBlockoutConflict = (sessions, blockout) => {
 const getSessionConflict = (sessionsA, sessionsB) => {
   for (const sessionA of sessionsA) {
     for (const sessionB of sessionsB) {
-      if (!hasTimeConflict(sessionA, sessionB)) continue;
-
-      const startA = timeToMinutes(sessionA.startTime);
-      const endA = timeToMinutes(sessionA.endTime);
-      const startB = timeToMinutes(sessionB.startTime);
-      const endB = timeToMinutes(sessionB.endTime);
-
-      for (const day of DAYS) {
-        if (sessionA.days?.[day]?.trim() && sessionB.days?.[day]?.trim()) {
-          return {
-            day,
-            start: Math.max(startA, startB),
-            end: Math.min(endA, endB)
-          };
-        }
-      }
+      const overlap = getSessionOverlap(sessionA, sessionB);
+      if (overlap) return overlap;
     }
   }
 

@@ -18,6 +18,12 @@ const session = (day, startTime, endTime) => ({
   endTime
 });
 
+const datedSession = (day, startTime, endTime, startDate, endDate) => ({
+  ...session(day, startTime, endTime),
+  startDate,
+  endDate
+});
+
 const course = (courseCode, selectedSections) => ({
   courseCode,
   courseTitle: `${courseCode} title`,
@@ -143,4 +149,93 @@ test('reports an unavailable saved subclass as a single invalid selection', () =
   assert.equal(report.issues.length, 1);
   assert.equal(report.issues[0].type, 'invalid');
   assert.equal(report.issues[0].courses[0].courseCode, 'COMP1000');
+});
+
+test('ignores same-weekday overlaps when the single meetings fall on different dates', () => {
+  // Mirrors GRSC6102-1A (23 Sep) and GRSC6105-1A (14 Oct): both Wednesday
+  // afternoons with overlapping times, three weeks apart.
+  const groupedData = {
+    ...group('GRSC6102', TERMS[0], {
+      '1A': [datedSession('wed', '13:00', '15:50', '2026-09-23', '2026-09-23')]
+    }),
+    ...group('GRSC6105', TERMS[0], {
+      '1A': [datedSession('wed', '15:00', '17:50', '2026-10-14', '2026-10-14')]
+    })
+  };
+
+  const report = analyze([
+    course('GRSC6102', ['1A']),
+    course('GRSC6105', ['1A'])
+  ], groupedData);
+
+  assert.equal(report.issues.length, 0);
+});
+
+test('still reports single meetings that land on the same date', () => {
+  const groupedData = {
+    ...group('GRSC6102', TERMS[0], {
+      '1D': [datedSession('fri', '14:00', '16:50', '2026-12-04', '2026-12-04')]
+    }),
+    ...group('GRSC6105', TERMS[0], {
+      '1F': [datedSession('fri', '15:00', '17:50', '2026-12-04', '2026-12-04')]
+    })
+  };
+
+  const report = analyze([
+    course('GRSC6102', ['1D']),
+    course('GRSC6105', ['1F'])
+  ], groupedData);
+
+  assert.equal(report.issues.length, 1);
+  assert.equal(report.issues[0].type, 'time');
+  assert.match(report.issues[0].details[0], /Fri 15:00–16:50/);
+});
+
+test('still reports weekly courses whose date ranges overlap', () => {
+  const groupedData = {
+    ...group('COMP1000', TERMS[0], {
+      A1: [datedSession('wed', '10:00', '12:50', '2026-09-02', '2026-11-25')]
+    }),
+    ...group('MATH1000', TERMS[0], {
+      B1: [datedSession('wed', '09:00', '10:50', '2026-09-02', '2026-11-27')]
+    })
+  };
+
+  const report = analyze([
+    course('COMP1000', ['A1']),
+    course('MATH1000', ['B1'])
+  ], groupedData);
+
+  assert.equal(report.issues.length, 1);
+  assert.equal(report.issues[0].type, 'time');
+  assert.match(report.issues[0].details[0], /Wed 10:00–10:50/);
+});
+
+test('reports the weekday that actually clashes rather than the first shared one', () => {
+  // Both sessions meet Monday and Wednesday, but their date ranges only ever
+  // coincide on the Wednesday.
+  const monAndWed = (startTime, endTime, startDate, endDate) => ({
+    days: { mon: 'Y', tue: '', wed: 'Y', thu: '', fri: '', sat: '', sun: '' },
+    startTime,
+    endTime,
+    startDate,
+    endDate
+  });
+
+  const groupedData = {
+    ...group('COMP1000', TERMS[0], {
+      A1: [monAndWed('09:00', '11:00', '2026-09-02', '2026-09-02')]
+    }),
+    ...group('MATH1000', TERMS[0], {
+      B1: [monAndWed('10:00', '12:00', '2026-08-31', '2026-09-02')]
+    })
+  };
+
+  const report = analyze([
+    course('COMP1000', ['A1']),
+    course('MATH1000', ['B1'])
+  ], groupedData);
+
+  assert.equal(report.issues.length, 1);
+  assert.match(report.issues[0].details[0], /Wed 10:00–11:00/);
 });

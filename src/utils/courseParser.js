@@ -290,42 +290,121 @@ export const getUniqueCourses = (groupedData) => {
   return Object.values(courseMap);
 };
 
+const DAY_KEYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+
 /**
- * Check if two time slots overlap
+ * Convert a session date to a whole number of days since the epoch.
+ *
+ * Dates arrive either as Date objects (Excel serials are converted at UTC
+ * midnight during upload) or as strings, so both are normalised to a UTC day
+ * index that can be compared and stepped through by weekday.
  */
-export const hasTimeConflict = (session1, session2) => {
-  // Check if they share any day
-  const days = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
-  const sharedDays = days.filter(day => 
-    session1.days[day] && session1.days[day].trim() !== '' && 
-    session2.days[day] && session2.days[day].trim() !== ''
+const dateToDayNumber = (value) => {
+  if (value instanceof Date) {
+    const time = value.getTime();
+    if (isNaN(time)) return null;
+    return Math.floor(time / MS_PER_DAY);
+  }
+
+  const text = String(value ?? '').trim();
+  if (text === '') return null;
+
+  const parts = text.includes('/') ? text.split('/') : text.split('-');
+  if (parts.length === 3) {
+    // Either YYYY-MM-DD or DD/MM/YYYY, matching the calendar export parser.
+    const [year, month, day] = parts[0].length === 4
+      ? [parts[0], parts[1], parts[2]]
+      : [parts[2], parts[1], parts[0]];
+    const utc = Date.UTC(Number(year), Number(month) - 1, Number(day));
+    if (isNaN(utc)) return null;
+    return Math.floor(utc / MS_PER_DAY);
+  }
+
+  const parsed = new Date(text);
+  if (isNaN(parsed.getTime())) return null;
+  return Math.floor(parsed.getTime() / MS_PER_DAY);
+};
+
+/** Day number 0 is 1970-01-01, a Thursday, which is index 3 in DAY_KEYS. */
+const dayNumberToDayIndex = (dayNumber) => (((dayNumber % 7) + 7 + 3) % 7);
+
+/**
+ * Check whether a weekday actually recurs inside a range of day numbers.
+ *
+ * Sessions repeat weekly between their start and end date, so a shared weekday
+ * only produces a real clash when both ranges cover the same calendar date.
+ * Ranges shorter than a week (single-meeting classes such as GRSC subclasses)
+ * frequently share a weekday without ever falling on the same date.
+ */
+const rangeContainsDay = (from, to, dayIndex) => {
+  if (from === null || to === null || from > to) return false;
+  const offset = (((dayIndex - dayNumberToDayIndex(from)) % 7) + 7) % 7;
+  return from + offset <= to;
+};
+
+/**
+ * Find the day and minute range on which two sessions overlap.
+ *
+ * Returns null when they never collide. When either session has no usable
+ * dates the comparison falls back to weekday and time only.
+ */
+export const getSessionOverlap = (session1, session2) => {
+  const sharedDays = DAY_KEYS.filter(day =>
+    String(session1.days?.[day] ?? '').trim() !== '' &&
+    String(session2.days?.[day] ?? '').trim() !== ''
   );
-  
-  if (sharedDays.length === 0) return false;
-  
-  // Check time overlap
+
+  if (sharedDays.length === 0) return null;
+
   const start1 = timeToMinutes(session1.startTime);
   const end1 = timeToMinutes(session1.endTime);
   const start2 = timeToMinutes(session2.startTime);
   const end2 = timeToMinutes(session2.endTime);
-  
+
   if (start1 === null || end1 === null || start2 === null || end2 === null) {
     console.warn('Time parsing failed:', {
-      session1: { 
+      session1: {
         raw: { start: session1.startTime, end: session1.endTime },
         parsed: { start: start1, end: end1 }
       },
-      session2: { 
+      session2: {
         raw: { start: session2.startTime, end: session2.endTime },
         parsed: { start: start2, end: end2 }
       }
     });
-    return false;
+    return null;
   }
-  
+
   // Two time slots overlap if one starts before the other ends
-  return start1 < end2 && start2 < end1;
+  if (start1 >= end2 || start2 >= end1) return null;
+
+  const from1 = dateToDayNumber(session1.startDate);
+  const to1 = dateToDayNumber(session1.endDate);
+  const from2 = dateToDayNumber(session2.startDate);
+  const to2 = dateToDayNumber(session2.endDate);
+  const datesKnown = [from1, to1, from2, to2].every(dayNumber => dayNumber !== null);
+
+  const overlap = {
+    start: Math.max(start1, start2),
+    end: Math.min(end1, end2)
+  };
+
+  if (!datesKnown) {
+    return { day: sharedDays[0], ...overlap };
+  }
+
+  const from = Math.max(from1, from2);
+  const to = Math.min(to1, to2);
+
+  const clashingDay = sharedDays.find(day => rangeContainsDay(from, to, DAY_KEYS.indexOf(day)));
+  return clashingDay ? { day: clashingDay, ...overlap } : null;
 };
+
+/**
+ * Check if two time slots overlap
+ */
+export const hasTimeConflict = (session1, session2) => getSessionOverlap(session1, session2) !== null;
 
 /**
  * Check if two sections have time conflicts
