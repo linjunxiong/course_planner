@@ -4,6 +4,6 @@ import react from '@vitejs/plugin-react'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react()],
-  // GitHub Pages serves this project from /hku-auto-planner/.
-  base: '/hku-auto-planner/'
+  // GitHub Pages serves this project from /course_planner/.
+  base: '/course_planner/'
 })
